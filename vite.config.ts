@@ -23,8 +23,8 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'Kluiswand — Groenwijck',
-          short_name: 'Kluiswand',
+          name: 'Groenwijck',
+          short_name: 'Groenwijck',
           description:
             'Strakke iPad-app met 8 persoonlijke virtuele kluizen, 4-cijferige pincodes en QR-codes.',
           lang: 'nl',

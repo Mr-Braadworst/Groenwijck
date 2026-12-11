@@ -46,6 +46,7 @@ const MAX_JSON_BODY_BYTES = 32 * 1024;
 interface PersistedEdgeState {
   version: number;
   adminPasswordHash: string | null;
+  vaultsLocked: boolean;
   vaults: ServerVaultRecord[];
 }
 
@@ -97,10 +98,13 @@ function sanitizePersistedState(
       ? raw.adminPasswordHash
       : null;
 
+  const vaultsLocked = Boolean(raw?.vaultsLocked);
+
   if (!Array.isArray(raw?.vaults) || raw.vaults.length !== 8) {
     return {
       version: 1,
       adminPasswordHash,
+      vaultsLocked,
       vaults: cloneDefaultVaults(),
     };
   }
@@ -180,6 +184,7 @@ function sanitizePersistedState(
   return {
     version: 1,
     adminPasswordHash,
+    vaultsLocked,
     vaults,
   };
 }
@@ -204,6 +209,7 @@ async function loadState(env: CloudflareEnv): Promise<PersistedEdgeState> {
     return {
       version: 1,
       adminPasswordHash: null,
+      vaultsLocked: false,
       vaults: cloneDefaultVaults(),
     };
   }
@@ -212,6 +218,7 @@ async function loadState(env: CloudflareEnv): Promise<PersistedEdgeState> {
     isolateState = {
       version: 1,
       adminPasswordHash: null,
+      vaultsLocked: false,
       vaults: cloneDefaultVaults(),
     };
   }
@@ -430,7 +437,10 @@ export async function handleApiRequest(
 
   // GET /api/vaults
   if (method === 'GET' && pathname === '/api/vaults') {
-    return jsonResponse({ vaults: state.vaults.map(toPublicVault) });
+    return jsonResponse({
+      vaults: state.vaults.map(toPublicVault),
+      vaultsLocked: state.vaultsLocked,
+    });
   }
 
   // POST /api/vaults/:id/unlock
@@ -439,6 +449,18 @@ export async function handleApiRequest(
     const vaultId = decodeURIComponent(unlockMatch[1]);
     if (!/^kluis-0[1-8]$/.test(vaultId)) {
       return jsonResponse({ error: 'Kluis niet gevonden.' }, 404);
+    }
+
+    if (state.vaultsLocked) {
+      return jsonResponse(
+        {
+          unlocked: false,
+          vaultsLocked: true,
+          error: 'De kluizen zijn tijdelijk uitgezet door de docent.',
+          wrongDigitIndices: [],
+        },
+        423
+      );
     }
 
     const rateKey = `${getClientIp(request)}:${vaultId}`;
@@ -655,7 +677,25 @@ export async function handleApiRequest(
     return jsonResponse({
       vaults: state.vaults.map(toAdminVault),
       adminStatus: getAdminStatus(env, state),
+      vaultsLocked: state.vaultsLocked,
     });
+  }
+
+  // PUT /api/admin/lock-all
+  if (method === 'PUT' && pathname === '/api/admin/lock-all') {
+    const denied = await requireAdmin(request, env, state);
+    if (denied) return denied;
+
+    const bodyResult = await readJsonBody(request);
+    if (!bodyResult.ok) return bodyResult.response;
+    const locked = bodyResult.data.locked;
+    if (typeof locked !== 'boolean') {
+      return jsonResponse({ error: 'Ongeldige vergrendelingsstatus.' }, 400);
+    }
+
+    state.vaultsLocked = locked;
+    await saveState(env, state);
+    return jsonResponse({ vaultsLocked: state.vaultsLocked });
   }
 
   // PUT /api/admin/vaults/:id

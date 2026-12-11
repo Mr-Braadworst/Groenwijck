@@ -40,6 +40,7 @@ export type { ServerVaultRecord };
 interface PersistedServerState {
   version: number;
   adminPasswordHash: string | null;
+  vaultsLocked?: boolean;
   vaults: ServerVaultRecord[];
 }
 
@@ -49,6 +50,7 @@ export class ServerVaultStore {
   private readonly storePath: string | null;
   private vaults: ServerVaultRecord[];
   private adminPasswordHash: string | null = null;
+  private vaultsLocked = false;
 
   constructor(options?: { persistPath?: string | null }) {
     if (options?.persistPath === null) {
@@ -198,6 +200,16 @@ export class ServerVaultStore {
     return this.vaults.map(toAdminVault);
   }
 
+  getVaultsLocked(): boolean {
+    return this.vaultsLocked;
+  }
+
+  setVaultsLocked(locked: boolean): boolean {
+    this.vaultsLocked = Boolean(locked);
+    this.saveToDisk();
+    return this.vaultsLocked;
+  }
+
   getVaultById(vaultId: string): ServerVaultRecord | undefined {
     if (typeof vaultId !== 'string') return undefined;
     return this.vaults.find((v) => v.id === vaultId);
@@ -213,7 +225,17 @@ export class ServerVaultStore {
         status: number;
         error: string;
         wrongDigitIndices?: number[];
+        vaultsLocked?: boolean;
       } {
+    if (this.vaultsLocked) {
+      return {
+        ok: false,
+        status: 423,
+        vaultsLocked: true,
+        error: 'De kluizen zijn tijdelijk uitgezet door de docent.',
+      };
+    }
+
     const vault = this.getVaultById(vaultId);
     if (!vault) {
       return { ok: false, status: 404, error: 'Kluis niet gevonden.' };
@@ -409,6 +431,10 @@ export class ServerVaultStore {
         this.adminPasswordHash = parsed.adminPasswordHash;
       }
 
+      if (typeof parsed.vaultsLocked === 'boolean') {
+        this.vaultsLocked = parsed.vaultsLocked;
+      }
+
       if (Array.isArray(parsed.vaults) && parsed.vaults.length === 8) {
         this.vaults = DEFAULT_SERVER_VAULTS.map((fallback, idx) => {
           const item = parsed.vaults?.[idx] as Partial<ServerVaultRecord> | undefined;
@@ -481,6 +507,7 @@ export class ServerVaultStore {
       const data: PersistedServerState = {
         version: 1,
         adminPasswordHash: this.adminPasswordHash,
+        vaultsLocked: this.vaultsLocked,
         vaults: this.vaults,
       };
       const tmpPath = `${this.storePath}.tmp`;

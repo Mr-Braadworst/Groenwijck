@@ -76,7 +76,7 @@ export function PWAInstallButton() {
                   <div className="flex items-center gap-3.5">
                     <img
                       src="/apple-touch-icon.png"
-                      alt="Kluiswand app-icoon"
+                      alt="Groenwijck app-icoon"
                       className="h-14 w-14 rounded-2xl border border-[#E2E6EC] shadow-xs shrink-0"
                     />
                     <div>
@@ -139,7 +139,7 @@ export function PWAInstallButton() {
                       <strong className="font-semibold text-[#14181F]">
                         Voeg toe
                       </strong>{' '}
-                      — <strong className="font-semibold">Kluiswand</strong>{' '}
+                      — <strong className="font-semibold">Groenwijck</strong>{' '}
                       staat nu als app op je startscherm.
                     </span>
                   </li>

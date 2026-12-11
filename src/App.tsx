@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Lock, Settings2 } from 'lucide-react';
+import { Lock, PauseCircle, Settings2 } from 'lucide-react';
 import { AdminPasswordGateModal } from './components/AdminPasswordGateModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PasswordUnlockModal } from './components/PasswordUnlockModal';
@@ -18,6 +18,7 @@ import {
   loginAdminRequest,
   logoutAdminRequest,
   resetAdminVaultsRequest,
+  setVaultsLockedRequest,
   setupAdminPasswordRequest,
   unlockVaultRequest,
   updateAdminVaultRequest,
@@ -39,6 +40,7 @@ import {
 
 export default function App() {
   const [vaults, setVaults] = useState<PublicVaultItem[]>([]);
+  const [vaultsLocked, setVaultsLocked] = useState(false);
   const [loadingError, setLoadingError] = useState<string | null>(null);
 
   // Unlock modal state (zero secrets stored in browser)
@@ -65,30 +67,66 @@ export default function App() {
     source: 'claimed',
   });
 
-  // Load public vault list from server and purge any legacy client-side secrets
+  const applyVaultsLocked = useCallback((locked: boolean) => {
+    setVaultsLocked(locked);
+    if (locked) {
+      setSelectedVaultId(null);
+      setUnlockedQr(null);
+      setEnteredPin('');
+      setLastFailedPin(null);
+      setWrongDigitIndices([]);
+      setUnlockError(null);
+      setLastLockedNotice(null);
+    }
+  }, []);
+
+  // Load public vault list from server, purge legacy secrets, and keep iPads in sync with teacher pause mode
   useEffect(() => {
     purgeLegacyClientSecrets();
     let active = true;
-    fetchPublicVaults()
-      .then((list) => {
-        if (active) {
-          setVaults(list);
-          setLoadingError(null);
-        }
-      })
-      .catch((err) => {
-        if (active) {
+
+    const syncPublicState = async (isInitial: boolean) => {
+      try {
+        const data = await fetchPublicVaults();
+        if (!active) return;
+        setVaults(data.vaults);
+        applyVaultsLocked(data.vaultsLocked);
+        setLoadingError(null);
+      } catch (err) {
+        if (active && isInitial) {
           setLoadingError(
             err instanceof Error
               ? err.message
               : 'Kluizen konden niet worden geladen.'
           );
         }
-      });
+      }
+    };
+
+    void syncPublicState(true);
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void syncPublicState(false);
+      }
+    }, 5000);
+
+    const handleResumeSync = () => {
+      if (document.visibilityState === 'visible') {
+        void syncPublicState(false);
+      }
+    };
+
+    window.addEventListener('focus', handleResumeSync);
+    document.addEventListener('visibilitychange', handleResumeSync);
+
     return () => {
       active = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', handleResumeSync);
+      document.removeEventListener('visibilitychange', handleResumeSync);
     };
-  }, []);
+  }, [applyVaultsLocked]);
 
   // Auto-dismiss subtle re-lock confirmation notice after 4 seconds
   useEffect(() => {
@@ -109,15 +147,19 @@ export default function App() {
     ? vaults.find((v) => v.id === unlockedQr.vaultId) ?? null
     : null;
 
-  const handleSelectVault = useCallback((vaultId: string) => {
-    setSelectedVaultId(vaultId);
-    setUnlockedQr(null);
-    setEnteredPin('');
-    setLastFailedPin(null);
-    setWrongDigitIndices([]);
-    setUnlockError(null);
-    setLastLockedNotice(null);
-  }, []);
+  const handleSelectVault = useCallback(
+    (vaultId: string) => {
+      if (vaultsLocked) return;
+      setSelectedVaultId(vaultId);
+      setUnlockedQr(null);
+      setEnteredPin('');
+      setLastFailedPin(null);
+      setWrongDigitIndices([]);
+      setUnlockError(null);
+      setLastLockedNotice(null);
+    },
+    [vaultsLocked]
+  );
 
   const handleCancelUnlock = useCallback(() => {
     setSelectedVaultId(null);
@@ -133,6 +175,10 @@ export default function App() {
       setIsVerifyingUnlock(true);
       try {
         const result = await unlockVaultRequest(vaultId, { pin: pinAttempt });
+        if (result.vaultsLocked) {
+          applyVaultsLocked(true);
+          return;
+        }
         if (result.unlocked && result.qrDataUrl && result.qrErrorCorrection) {
           setSelectedVaultId(null);
           setEnteredPin('');
@@ -164,7 +210,7 @@ export default function App() {
         setIsVerifyingUnlock(false);
       }
     },
-    []
+    [applyVaultsLocked]
   );
 
   const handleDigit = useCallback(
@@ -211,6 +257,10 @@ export default function App() {
       setIsVerifyingUnlock(true);
       try {
         const result = await unlockVaultRequest(selectedVaultId, { password });
+        if (result.vaultsLocked) {
+          applyVaultsLocked(true);
+          return;
+        }
         if (result.unlocked && result.qrDataUrl && result.qrErrorCorrection) {
           setSelectedVaultId(null);
           setUnlockError(null);
@@ -227,7 +277,7 @@ export default function App() {
         setIsVerifyingUnlock(false);
       }
     },
-    [isVerifyingUnlock, selectedVaultId]
+    [applyVaultsLocked, isVerifyingUnlock, selectedVaultId]
   );
 
   const handleCloseQrAndLock = useCallback(() => {
@@ -267,6 +317,7 @@ export default function App() {
     setAdminToken(authResult.token);
     setAdminStatus(adminData.adminStatus);
     setAdminVaults(adminData.vaults);
+    applyVaultsLocked(adminData.vaultsLocked);
     setAdminGateMode(null);
   };
 
@@ -320,26 +371,48 @@ export default function App() {
     return fetchAdminPasswordHashRequest(adminToken);
   };
 
+  const handleToggleVaultsLocked = async (nextLocked: boolean) => {
+    if (!adminToken) throw new Error('Beheersessie verlopen.');
+    const result = await setVaultsLockedRequest(adminToken, nextLocked);
+    applyVaultsLocked(result.vaultsLocked);
+  };
+
   return (
     <div className="flex min-h-dvh flex-col bg-[#F4F5F7] text-[#14181F] pb-[env(safe-area-inset-bottom)]">
       {/* Clean top bar */}
       <header className="border-b border-[#E2E6EC] bg-white/90 pt-[env(safe-area-inset-top)] backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-end gap-3 px-4 sm:px-8">
-          <PWAInstallButton />
-          <button
-            type="button"
-            onClick={handleOpenSettings}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#DFE3EA] bg-white px-4 py-2 text-xs sm:text-sm font-medium text-[#14181F] transition-colors hover:border-[#B8C0CC] hover:bg-[#F7F8FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14181F] cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <Settings2 className="h-4 w-4 text-[#4A5362]" aria-hidden="true" />
-            <span>Kluizen beheren</span>
-          </button>
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-8">
+          <div className="flex items-center gap-2 min-w-0">
+            {vaultsLocked && (
+              <span
+                data-testid="header-paused-indicator"
+                className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-[#B45309]"
+              >
+                <span
+                  aria-hidden="true"
+                  className="h-2 w-2 rounded-full bg-[#D97706] shrink-0"
+                />
+                <span>Kluizen staan uit</span>
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-3">
+            <PWAInstallButton />
+            <button
+              type="button"
+              onClick={handleOpenSettings}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#DFE3EA] bg-white px-4 py-2 text-xs sm:text-sm font-medium text-[#14181F] transition-colors hover:border-[#B8C0CC] hover:bg-[#F7F8FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14181F] cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Settings2 className="h-4 w-4 text-[#4A5362]" aria-hidden="true" />
+              <span>Kluizen beheren</span>
+            </button>
+          </div>
         </div>
       </header>
 
       {/* Main iPad-centered 8-vault wall (4 left, 4 right) */}
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-4 py-6 sm:px-6 lg:px-8 sm:py-8">
-        {lastLockedNotice && (
+        {lastLockedNotice && !vaultsLocked && (
           <div className="mb-4 flex justify-end">
             <div
               role="status"
@@ -360,6 +433,23 @@ export default function App() {
           <div className="mx-auto max-w-md rounded-2xl border border-[#FCA5A5] bg-[#FEF2F2] p-6 text-center text-sm text-[#B91C1C]">
             {loadingError}
           </div>
+        ) : vaultsLocked ? (
+          <section
+            aria-label="Kluizen tijdelijk uitgezet"
+            data-testid="vaults-paused-screen"
+            className="mx-auto flex w-full max-w-lg flex-col items-center rounded-3xl border border-[#DFE3EA] bg-white px-7 py-10 sm:px-10 sm:py-12 text-center shadow-[0_1px_3px_rgba(20,24,31,0.05)]"
+          >
+            <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] text-[#B45309]">
+              <PauseCircle className="h-8 w-8" strokeWidth={1.9} aria-hidden="true" />
+            </div>
+            <h1 className="mt-5 font-display text-2xl sm:text-3xl font-semibold tracking-[-0.02em] text-[#14181F]">
+              Luister even naar de docent
+            </h1>
+            <p className="mt-2.5 max-w-sm text-sm sm:text-base leading-relaxed text-[#5C6675]">
+              De kluizen staan tijdelijk uit. Zodra de docent ze weer aanzet kun
+              je direct verder met codes invoeren en QR-codes scannen.
+            </p>
+          </section>
         ) : (
           /* Symmetrical 2-column locker wall: 4 left (01-04), 4 right (05-08) */
           <section
@@ -457,6 +547,8 @@ export default function App() {
         <VaultSettingsModal
           vaults={adminVaults}
           adminStatus={adminStatus}
+          vaultsLocked={vaultsLocked}
+          onToggleVaultsLocked={handleToggleVaultsLocked}
           onSaveVault={handleSaveVault}
           onApplyQrErrorCorrectionAll={handleApplyQrErrorCorrectionAll}
           onChangeAdminPassword={handleChangeAdminPassword}

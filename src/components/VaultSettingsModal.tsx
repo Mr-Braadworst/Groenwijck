@@ -7,7 +7,10 @@ import {
   EyeOff,
   KeyRound,
   Lock,
+  LockOpen,
   Maximize2,
+  PauseCircle,
+  PlayCircle,
   RotateCcw,
   ShieldCheck,
   X,
@@ -33,6 +36,8 @@ import {
 interface VaultSettingsModalProps {
   vaults: AdminVaultItem[];
   adminStatus: AdminAuthStatus;
+  vaultsLocked: boolean;
+  onToggleVaultsLocked: (nextLocked: boolean) => Promise<void>;
   onSaveVault: (vaultId: string, update: VaultUpdateInput) => Promise<void>;
   onApplyQrErrorCorrectionAll: (level: QrErrorCorrectionLevel) => Promise<void>;
   onChangeAdminPassword: (
@@ -49,6 +54,8 @@ type SettingsTab = 'vaults' | 'security';
 export function VaultSettingsModal({
   vaults,
   adminStatus,
+  vaultsLocked,
+  onToggleVaultsLocked,
   onSaveVault,
   onApplyQrErrorCorrectionAll,
   onChangeAdminPassword,
@@ -101,6 +108,8 @@ export function VaultSettingsModal({
   const [isUpdatingAdminPwd, setIsUpdatingAdminPwd] = useState(false);
   const [copiedHash, setCopiedHash] = useState(false);
   const [copyHashError, setCopyHashError] = useState<string | null>(null);
+  const [isTogglingLockAll, setIsTogglingLockAll] = useState(false);
+  const [lockAllError, setLockAllError] = useState<string | null>(null);
 
   useEffect(() => {
     const selected = vaults.find((v) => v.id === activeId) ?? vaults[0];
@@ -347,6 +356,23 @@ export function VaultSettingsModal({
     }
   };
 
+  const handleToggleLockAllClick = async () => {
+    if (isTogglingLockAll) return;
+    setIsTogglingLockAll(true);
+    setLockAllError(null);
+    try {
+      await onToggleVaultsLocked(!vaultsLocked);
+    } catch (error) {
+      setLockAllError(
+        error instanceof Error
+          ? error.message
+          : 'Status van kluizen wijzigen mislukt.'
+      );
+    } finally {
+      setIsTogglingLockAll(false);
+    }
+  };
+
   const leftVaults = vaults.filter((v) => v.side === 'left');
   const rightVaults = vaults.filter((v) => v.side === 'right');
   const ecMeta = getQrErrorCorrectionMeta(qrErrorCorrection);
@@ -470,6 +496,77 @@ export function VaultSettingsModal({
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#E5E8EE] bg-[#F7F8FA] text-[#4A5362] transition-colors hover:bg-[#ECEFF4] hover:text-[#14181F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14181F] cursor-pointer"
           >
             <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </div>
+
+        {/* One-click classroom pause / resume bar */}
+        <div
+          className={`flex flex-wrap items-center justify-between gap-3 border-b px-6 py-3.5 transition-colors ${
+            vaultsLocked
+              ? 'border-[#FDE68A] bg-[#FFFBEB]'
+              : 'border-[#ECEFF4] bg-[#FAFBFD]'
+          }`}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${
+                vaultsLocked
+                  ? 'border-[#FCD34D] bg-white text-[#B45309]'
+                  : 'border-[#E2E6EC] bg-white text-[#4A5362]'
+              }`}
+            >
+              {vaultsLocked ? (
+                <Lock className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <LockOpen className="h-4 w-4" aria-hidden="true" />
+              )}
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-[#14181F]">
+                {vaultsLocked
+                  ? 'Alle kluizen staan momenteel uit'
+                  : 'Kluizen zijn actief voor leerlingen'}
+              </p>
+              <p className="text-xs text-[#5C6675]">
+                {lockAllError ? (
+                  <span className="text-[#DC2626] font-medium">{lockAllError}</span>
+                ) : vaultsLocked ? (
+                  'Leerlingen zien nu het pauzescherm en kunnen geen codes invoeren of QR-codes bekijken.'
+                ) : (
+                  'Zet alle kluizen met 1 klik uit om geopende QR-codes direct te sluiten en aandacht te vragen.'
+                )}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            data-testid="toggle-lock-all-btn"
+            disabled={isTogglingLockAll}
+            onClick={() => void handleToggleLockAllClick()}
+            className={`inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-50 cursor-pointer whitespace-nowrap ${
+              vaultsLocked
+                ? 'bg-[#15803D] text-white hover:bg-[#166534] focus-visible:ring-[#15803D]'
+                : 'bg-[#B45309] text-white hover:bg-[#92400E] focus-visible:ring-[#B45309]'
+            }`}
+          >
+            {vaultsLocked ? (
+              <>
+                <PlayCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>
+                  {isTogglingLockAll
+                    ? 'Bezig...'
+                    : 'Alle kluizen weer aanzetten'}
+                </span>
+              </>
+            ) : (
+              <>
+                <PauseCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>
+                  {isTogglingLockAll ? 'Bezig...' : 'Alle kluizen uitzetten'}
+                </span>
+              </>
+            )}
           </button>
         </div>
 

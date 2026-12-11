@@ -14,6 +14,7 @@ export interface UnlockVaultResponse {
   wrongDigitIndices?: number[];
   error?: string;
   rateLimited?: boolean;
+  vaultsLocked?: boolean;
 }
 
 async function parseJsonSafe<T>(response: Response): Promise<T | null> {
@@ -24,16 +25,26 @@ async function parseJsonSafe<T>(response: Response): Promise<T | null> {
   }
 }
 
-export async function fetchPublicVaults(): Promise<PublicVaultItem[]> {
+export async function fetchPublicVaults(): Promise<{
+  vaults: PublicVaultItem[];
+  vaultsLocked: boolean;
+}> {
   const res = await fetch('/api/vaults', {
     method: 'GET',
     cache: 'no-store',
   });
-  const data = await parseJsonSafe<{ vaults?: PublicVaultItem[]; error?: string }>(res);
+  const data = await parseJsonSafe<{
+    vaults?: PublicVaultItem[];
+    vaultsLocked?: boolean;
+    error?: string;
+  }>(res);
   if (!res.ok || !data?.vaults) {
     throw new Error(data?.error || 'Kluizen konden niet worden geladen.');
   }
-  return data.vaults;
+  return {
+    vaults: data.vaults,
+    vaultsLocked: Boolean(data.vaultsLocked),
+  };
 }
 
 export async function unlockVaultRequest(
@@ -48,6 +59,14 @@ export async function unlockVaultRequest(
   });
 
   const data = await parseJsonSafe<UnlockVaultResponse>(res);
+  if (res.status === 423) {
+    return {
+      unlocked: false,
+      vaultsLocked: true,
+      error: data?.error || 'De kluizen zijn tijdelijk uitgezet door de docent.',
+      wrongDigitIndices: [],
+    };
+  }
   if (res.status === 429) {
     return {
       unlocked: false,
@@ -135,6 +154,7 @@ export async function logoutAdminRequest(token: string): Promise<void> {
 export async function fetchAdminVaults(token: string): Promise<{
   vaults: AdminVaultItem[];
   adminStatus: AdminAuthStatus;
+  vaultsLocked: boolean;
 }> {
   const res = await fetch('/api/admin/vaults', {
     method: 'GET',
@@ -144,12 +164,40 @@ export async function fetchAdminVaults(token: string): Promise<{
   const data = await parseJsonSafe<{
     vaults?: AdminVaultItem[];
     adminStatus?: AdminAuthStatus;
+    vaultsLocked?: boolean;
     error?: string;
   }>(res);
   if (!res.ok || !data?.vaults || !data?.adminStatus) {
     throw new Error(data?.error || 'Beheergegevens konden niet worden geladen.');
   }
-  return { vaults: data.vaults, adminStatus: data.adminStatus };
+  return {
+    vaults: data.vaults,
+    adminStatus: data.adminStatus,
+    vaultsLocked: Boolean(data.vaultsLocked),
+  };
+}
+
+export async function setVaultsLockedRequest(
+  token: string,
+  locked: boolean
+): Promise<{ vaultsLocked: boolean }> {
+  const res = await fetch('/api/admin/lock-all', {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    cache: 'no-store',
+    body: JSON.stringify({ locked }),
+  });
+  const data = await parseJsonSafe<{
+    vaultsLocked?: boolean;
+    error?: string;
+  }>(res);
+  if (!res.ok || typeof data?.vaultsLocked !== 'boolean') {
+    throw new Error(data?.error || 'Status van kluizen wijzigen mislukt.');
+  }
+  return { vaultsLocked: data.vaultsLocked };
 }
 
 export async function updateAdminVaultRequest(

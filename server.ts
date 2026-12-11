@@ -130,7 +130,10 @@ export function createApp(options?: {
 
   // --- Public Vault API (never exposes PINs, passwords, or QR payloads) ---
   app.get('/api/vaults', (_req, res) => {
-    res.json({ vaults: store.getPublicVaults() });
+    res.json({
+      vaults: store.getPublicVaults(),
+      vaultsLocked: store.getVaultsLocked(),
+    });
   });
 
   app.post('/api/vaults/:id/unlock', async (req, res) => {
@@ -160,6 +163,7 @@ export function createApp(options?: {
     if (!result.ok) {
       res.status(result.status).json({
         unlocked: false,
+        vaultsLocked: result.vaultsLocked ?? false,
         error: result.error,
         wrongDigitIndices: result.wrongDigitIndices ?? [],
       });
@@ -272,7 +276,21 @@ export function createApp(options?: {
     res.json({
       vaults: store.getAdminVaults(),
       adminStatus: store.getAdminStatus(),
+      vaultsLocked: store.getVaultsLocked(),
     });
+  });
+
+  app.put('/api/admin/lock-all', requireAdmin, (req, res) => {
+    const locked =
+      req.body && typeof req.body === 'object'
+        ? (req.body as { locked?: unknown }).locked
+        : undefined;
+    if (typeof locked !== 'boolean') {
+      res.status(400).json({ error: 'Ongeldige vergrendelingsstatus.' });
+      return;
+    }
+    const nextLocked = store.setVaultsLocked(locked);
+    res.json({ vaultsLocked: nextLocked });
   });
 
   app.put('/api/admin/vaults/:id', requireAdmin, (req, res) => {
