@@ -9,8 +9,8 @@ interface QrRevealModalProps {
   onCloseAndLock: () => void;
 }
 
-function isSafePngDataUrl(url: string): boolean {
-  return /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(url);
+function isSafeQrDataUrl(url: string): boolean {
+  return /^data:image\/(png|svg\+xml);base64,[A-Za-z0-9+/=]+$/.test(url);
 }
 
 export function QrRevealModal({
@@ -19,7 +19,7 @@ export function QrRevealModal({
   qrErrorCorrection,
   onCloseAndLock,
 }: QrRevealModalProps) {
-  const safeQrUrl = isSafePngDataUrl(qrDataUrl) ? qrDataUrl : null;
+  const safeQrUrl = isSafeQrDataUrl(qrDataUrl) ? qrDataUrl : null;
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {

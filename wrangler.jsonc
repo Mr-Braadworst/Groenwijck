@@ -3,6 +3,7 @@
   "name": "kluiswand-groenwijck",
   "main": "./cloudflare/worker.ts",
   "compatibility_date": "2026-01-01",
+  "keep_vars": true,
   "build": {
     "command": "npm run build"
   },
@@ -15,10 +16,10 @@
       "/assets/aistudio/*",
       "/.data/*"
     ]
-  }
-  // Optioneel: koppel een Cloudflare KV-namespace als je kluiswijzigingen
-  // ook op Cloudflare wilt bewaren zonder database:
-  // "kv_namespaces": [
-  //   { "binding": "VAULTS_KV", "id": "<JOUW_KV_NAMESPACE_ID>" }
-  // ]
+  },
+  "kv_namespaces": [
+    {
+      "binding": "VAULTS_KV"
+    }
+  ]
 }

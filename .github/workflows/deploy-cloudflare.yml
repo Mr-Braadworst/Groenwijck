@@ -1,0 +1,56 @@
+name: Deploy naar Cloudflare
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    name: Bouwen & deployen naar Cloudflare
+    runs-on: ubuntu-latest
+    env:
+      HAS_CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+    steps:
+      - name: Code ophalen
+        uses: actions/checkout@v4
+
+      - name: Node.js 22 instellen
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+
+      - name: Pakketten installeren
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install --no-audit --no-fund
+          fi
+
+      - name: TypeScript controleren
+        run: npm run lint
+
+      - name: Site bouwen
+        run: npm run build
+
+      - name: Automatisch deployen naar Cloudflare Workers
+        if: env.HAS_CF_TOKEN == 'true'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Melding zonder GitHub-secret
+        if: env.HAS_CF_TOKEN != 'true'
+        run: |
+          echo "Build geslaagd! Gebruik Cloudflare Git-koppeling (aanbevolen) of voeg CLOUDFLARE_API_TOKEN toe aan GitHub Secrets om via GitHub Actions te deployen."

@@ -189,12 +189,17 @@ async function loadState(env: CloudflareEnv): Promise<PersistedEdgeState> {
     try {
       const raw = await env.VAULTS_KV.get(KV_STATE_KEY);
       if (raw) {
-        return sanitizePersistedState(
+        const parsed = sanitizePersistedState(
           JSON.parse(raw) as Partial<PersistedEdgeState>
         );
+        isolateState = parsed;
+        return parsed;
       }
     } catch {
-      // Fallback cleanly to defaults
+      // Fallback cleanly to in-isolate state or defaults
+    }
+    if (isolateState) {
+      return isolateState;
     }
     return {
       version: 1,
@@ -217,10 +222,9 @@ async function saveState(
   env: CloudflareEnv,
   state: PersistedEdgeState
 ): Promise<void> {
+  isolateState = state;
   if (env.VAULTS_KV) {
     await env.VAULTS_KV.put(KV_STATE_KEY, JSON.stringify(state));
-  } else {
-    isolateState = state;
   }
 }
 
