@@ -1,0 +1,6 @@
+{
+  "name": "Kluiswand",
+  "description": "Strakke iPad-app met 8 persoonlijke virtuele kluizen, 4-cijferige pincodes, QR-code weergave en automatische vergrendeling.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

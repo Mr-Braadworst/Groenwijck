@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <!-- Full-bleed solid architectural charcoal canvas (required for crisp iPadOS Home Screen icon) -->
+  <rect width="512" height="512" fill="#14181F" />
+  <rect x="28" y="28" width="456" height="456" rx="92" fill="#1C222C" stroke="#2D3646" stroke-width="6" />
+
+  <!-- Architectural vault door frame -->
+  <rect x="96" y="96" width="320" height="320" rx="52" fill="#F4F5F7" />
+  <rect x="118" y="118" width="276" height="276" rx="36" fill="#FFFFFF" stroke="#DCE2EC" stroke-width="6" />
+
+  <!-- Minimal padlock emblem centered inside vault door -->
+  <path
+    d="M210 236V198C210 172.595 230.595 152 256 152C281.405 152 302 172.595 302 198V236"
+    stroke="#14181F"
+    stroke-width="22"
+    stroke-linecap="round"
+  />
+  <rect x="176" y="228" width="160" height="122" rx="28" fill="#14181F" />
+  <circle cx="256" cy="279" r="17" fill="#FFFFFF" />
+  <rect x="248" y="286" width="16" height="30" rx="8" fill="#FFFFFF" />
+
+  <!-- Four subtle Groenwijck room color dots along the bottom inside the door -->
+  <circle cx="202" cy="374" r="10" fill="#2563EB" />
+  <circle cx="238" cy="374" r="10" fill="#D97706" />
+  <circle cx="274" cy="374" r="10" fill="#7C3AED" />
+  <circle cx="310" cy="374" r="10" fill="#16A34A" />
+</svg>
