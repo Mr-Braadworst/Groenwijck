@@ -11,6 +11,7 @@ import { VaultSettingsModal } from './components/VaultSettingsModal';
 import {
   applyQrErrorCorrectionAllRequest,
   changeAdminPasswordRequest,
+  fetchAdminPasswordHashRequest,
   fetchAdminStatus,
   fetchAdminVaults,
   fetchPublicVaults,
@@ -314,6 +315,11 @@ export default function App() {
     setVaults(result.publicVaults);
   };
 
+  const handleFetchAdminPasswordHash = async () => {
+    if (!adminToken) throw new Error('Beheersessie verlopen.');
+    return fetchAdminPasswordHashRequest(adminToken);
+  };
+
   return (
     <div className="flex min-h-dvh flex-col bg-[#F4F5F7] text-[#14181F] pb-[env(safe-area-inset-bottom)]">
       {/* Clean top bar */}
@@ -454,6 +460,7 @@ export default function App() {
           onSaveVault={handleSaveVault}
           onApplyQrErrorCorrectionAll={handleApplyQrErrorCorrectionAll}
           onChangeAdminPassword={handleChangeAdminPassword}
+          onFetchAdminPasswordHash={handleFetchAdminPasswordHash}
           onResetDefaults={handleResetDefaults}
           onClose={handleCloseSettings}
         />

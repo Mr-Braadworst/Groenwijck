@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
@@ -333,6 +334,15 @@ export function createApp(options?: {
     res.json({ token, status: store.getAdminStatus() });
   });
 
+  app.get('/api/admin/password-hash', requireAdmin, (_req, res) => {
+    const hash = store.getClaimedAdminPasswordHash();
+    if (!hash) {
+      res.status(404).json({ error: 'Geen lokale wachtwoord-hash beschikbaar.' });
+      return;
+    }
+    res.json({ hash });
+  });
+
   app.post('/api/admin/reset', requireAdmin, (_req, res) => {
     store.resetVaultDefaults();
     res.json({
@@ -351,6 +361,7 @@ export function createApp(options?: {
 
 async function startServer() {
   const app = createApp();
+  const httpServer = http.createServer(app);
   const port = Number(process.env.PORT) || 3000;
   const distDir = path.resolve(__dirname, 'dist');
   const hasBuiltDist = fs.existsSync(path.join(distDir, 'index.html'));
@@ -361,7 +372,10 @@ async function startServer() {
   if (useDevVite) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: { server: httpServer },
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -372,7 +386,7 @@ async function startServer() {
     });
   }
 
-  app.listen(port, '0.0.0.0', () => {
+  httpServer.listen(port, '0.0.0.0', () => {
     console.log(`Kluiswand server actief op http://0.0.0.0:${port}`);
   });
 }

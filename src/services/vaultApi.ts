@@ -232,6 +232,21 @@ export async function changeAdminPasswordRequest(
   return { token: data.token, status: data.status };
 }
 
+export async function fetchAdminPasswordHashRequest(
+  token: string
+): Promise<string> {
+  const res = await fetch('/api/admin/password-hash', {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  });
+  const data = await parseJsonSafe<{ hash?: string; error?: string }>(res);
+  if (!res.ok || !data?.hash) {
+    throw new Error(data?.error || 'Hash kon niet worden opgehaald.');
+  }
+  return data.hash;
+}
+
 export async function resetAdminVaultsRequest(token: string): Promise<{
   vaults: AdminVaultItem[];
   publicVaults: PublicVaultItem[];

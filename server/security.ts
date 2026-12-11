@@ -23,33 +23,58 @@ export function hashSecret(plain: string): string {
 }
 
 /**
- * Verifies a plaintext secret against an scrypt hash using constant-time comparison.
+ * Verifies a plaintext secret against an scrypt or pbkdf2 hash using constant-time comparison.
  */
 export function verifySecret(plain: string, storedHash: string): boolean {
   if (typeof plain !== 'string' || typeof storedHash !== 'string') {
     return false;
   }
   const parts = storedHash.split('$');
-  if (parts.length !== 3 || parts[0] !== SCRYPT_PREFIX) {
-    return false;
-  }
-  const [, salt, hashHex] = parts;
-  if (!salt || !hashHex || !/^[a-f0-9]+$/i.test(hashHex)) {
-    return false;
+  if (parts.length === 3 && parts[0] === SCRYPT_PREFIX) {
+    const [, salt, hashHex] = parts;
+    if (!salt || !hashHex || !/^[a-f0-9]+$/i.test(hashHex)) {
+      return false;
+    }
+
+    const expected = Buffer.from(hashHex, 'hex');
+    if (expected.length !== SCRYPT_KEY_LENGTH) {
+      return false;
+    }
+
+    const actual = crypto.scryptSync(
+      plain,
+      salt,
+      SCRYPT_KEY_LENGTH,
+      SCRYPT_OPTIONS
+    );
+    return crypto.timingSafeEqual(actual, expected);
   }
 
-  const expected = Buffer.from(hashHex, 'hex');
-  if (expected.length !== SCRYPT_KEY_LENGTH) {
-    return false;
+  if (parts.length === 4 && parts[0] === 'pbkdf2') {
+    const iterations = Number(parts[1]);
+    const saltHex = parts[2];
+    const hashHex = parts[3];
+    if (
+      !Number.isInteger(iterations) ||
+      iterations < 10_000 ||
+      iterations > 500_000 ||
+      !saltHex ||
+      !hashHex ||
+      !/^[a-f0-9]+$/i.test(saltHex) ||
+      !/^[a-f0-9]+$/i.test(hashHex)
+    ) {
+      return false;
+    }
+    const salt = Buffer.from(saltHex, 'hex');
+    const expected = Buffer.from(hashHex, 'hex');
+    if (expected.length !== 32) {
+      return false;
+    }
+    const actual = crypto.pbkdf2Sync(plain, salt, iterations, 32, 'sha256');
+    return crypto.timingSafeEqual(actual, expected);
   }
 
-  const actual = crypto.scryptSync(
-    plain,
-    salt,
-    SCRYPT_KEY_LENGTH,
-    SCRYPT_OPTIONS
-  );
-  return crypto.timingSafeEqual(actual, expected);
+  return false;
 }
 
 /**

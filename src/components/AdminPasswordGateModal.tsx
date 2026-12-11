@@ -221,6 +221,17 @@ export function AdminPasswordGateModal({
                 ? 'Wachtwoord instellen en openen'
                 : 'Beheer openen'}
           </button>
+
+          {isSetup && (
+            <p className="mt-3 text-center text-[11px] leading-relaxed text-[#6B7482]">
+              Tip: zet{' '}
+              <span className="font-mono font-medium text-[#333B48]">
+                ADMIN_PASSWORD
+              </span>{' '}
+              éénmalig in Cloudflare / Cloud Run / AI Studio Secrets zodat dit
+              wachtwoord bij elke update behouden blijft.
+            </p>
+          )}
         </form>
       </div>
     </div>

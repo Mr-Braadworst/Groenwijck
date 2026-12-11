@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import {
   Check,
+  Copy,
   Eye,
   EyeOff,
   KeyRound,
@@ -38,6 +39,7 @@ interface VaultSettingsModalProps {
     currentPassword: string,
     newPassword: string
   ) => Promise<void>;
+  onFetchAdminPasswordHash: () => Promise<string>;
   onResetDefaults: () => Promise<void>;
   onClose: () => void;
 }
@@ -50,6 +52,7 @@ export function VaultSettingsModal({
   onSaveVault,
   onApplyQrErrorCorrectionAll,
   onChangeAdminPassword,
+  onFetchAdminPasswordHash,
   onResetDefaults,
   onClose,
 }: VaultSettingsModalProps) {
@@ -96,6 +99,8 @@ export function VaultSettingsModal({
   const [adminPwdError, setAdminPwdError] = useState<string | null>(null);
   const [adminSavedNotice, setAdminSavedNotice] = useState<string | null>(null);
   const [isUpdatingAdminPwd, setIsUpdatingAdminPwd] = useState(false);
+  const [copiedHash, setCopiedHash] = useState(false);
+  const [copyHashError, setCopyHashError] = useState<string | null>(null);
 
   useEffect(() => {
     const selected = vaults.find((v) => v.id === activeId) ?? vaults[0];
@@ -322,6 +327,23 @@ export function VaultSettingsModal({
       );
     } finally {
       setIsUpdatingAdminPwd(false);
+    }
+  };
+
+  const handleCopyAdminHash = async () => {
+    setCopyHashError(null);
+    setCopiedHash(false);
+    try {
+      const hash = await onFetchAdminPasswordHash();
+      await navigator.clipboard.writeText(hash);
+      setCopiedHash(true);
+      window.setTimeout(() => setCopiedHash(false), 3000);
+    } catch (error) {
+      setCopyHashError(
+        error instanceof Error
+          ? error.message
+          : 'Kon hash niet naar het klembord kopiëren.'
+      );
     }
   };
 
@@ -973,7 +995,7 @@ export function VaultSettingsModal({
           /* Beheerwachtwoord tab */
           <form
             onSubmit={handleSubmitAdminPassword}
-            className="mx-auto flex w-full max-w-[540px] flex-1 flex-col justify-between p-6 sm:p-8"
+            className="mx-auto flex min-h-0 w-full max-w-[560px] flex-1 flex-col justify-between overflow-y-auto p-6 sm:p-8"
           >
             <div className="space-y-5">
               <div className="flex items-start gap-3.5">
@@ -992,26 +1014,94 @@ export function VaultSettingsModal({
               </div>
 
               <div className="border-t border-[#F0F2F6] pt-4 space-y-3.5">
-                <div className="flex items-center justify-between text-xs text-[#5C6675]">
+                <div className="flex items-center justify-between gap-3 text-xs text-[#5C6675]">
                   <span>Huidige status</span>
-                  <span className="font-medium text-[#15803D]">
+                  <span
+                    data-testid="admin-password-status"
+                    className={`font-medium ${
+                      adminStatus.source === 'env'
+                        ? 'text-[#15803D]'
+                        : 'text-[#B45309]'
+                    }`}
+                  >
                     {adminStatus.source === 'env'
-                      ? 'Beheerd via serveromgeving'
-                      : 'Actief (versleuteld opgeslagen)'}
+                      ? 'Vast ingesteld (blijft behouden bij updates)'
+                      : 'Tijdelijk opgeslagen (vervalt bij site-update)'}
                   </span>
                 </div>
 
                 {adminStatus.source === 'env' ? (
-                  <p className="text-sm text-[#5C6675]">
-                    Het beheerwachtwoord is ingesteld via de server-variabele{' '}
-                    <span className="font-mono text-xs text-[#14181F]">
+                  <p className="rounded-2xl border border-[#BBF7D0] bg-[#F0FDF4] p-4 text-sm text-[#166534]">
+                    Je beheerwachtwoord is vast ingesteld via de
+                    server-variabele{' '}
+                    <span className="font-mono text-xs font-semibold">
                       ADMIN_PASSWORD
+                    </span>{' '}
+                    of{' '}
+                    <span className="font-mono text-xs font-semibold">
+                      ADMIN_PASSWORD_HASH
                     </span>
-                    . Pas deze aan in de omgevingsinstellingen om het wachtwoord
-                    te wijzigen.
+                    . Het blijft automatisch bewaard bij elke update van de
+                    site.
                   </p>
                 ) : (
                   <>
+                    <div
+                      data-testid="permanent-password-guide"
+                      className="rounded-2xl border border-[#E5E8EE] bg-[#F8F9FB] p-4 space-y-2.5"
+                    >
+                      <p className="text-xs font-semibold text-[#14181F]">
+                        Nooit meer opnieuw instellen bij updates (zonder database)
+                      </p>
+                      <p className="text-xs leading-relaxed text-[#4A5362]">
+                        Zonder database begint de server na elke update leeg.
+                        Stel éénmalig{' '}
+                        <span className="font-mono font-semibold text-[#14181F]">
+                          ADMIN_PASSWORD
+                        </span>{' '}
+                        in bij <strong>Variables &amp; Secrets</strong>{' '}
+                        (Cloudflare Workers/Pages, Cloud Run of AI Studio) met
+                        jouw wachtwoord — of gebruik de versleutelde variant{' '}
+                        <span className="font-mono font-semibold text-[#14181F]">
+                          ADMIN_PASSWORD_HASH
+                        </span>
+                        .
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                        <button
+                          type="button"
+                          data-testid="copy-admin-hash-btn"
+                          onClick={() => void handleCopyAdminHash()}
+                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#D8DEE7] bg-white px-3 py-1.5 text-xs font-medium text-[#14181F] transition-colors hover:border-[#B8C0CC] hover:bg-[#F4F5F7] cursor-pointer"
+                        >
+                          {copiedHash ? (
+                            <>
+                              <Check
+                                className="h-3.5 w-3.5 text-[#15803D]"
+                                aria-hidden="true"
+                              />
+                              <span className="text-[#15803D]">
+                                Hash gekopieerd
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy
+                                className="h-3.5 w-3.5 text-[#4A5362]"
+                                aria-hidden="true"
+                              />
+                              <span>Kopieer ADMIN_PASSWORD_HASH</span>
+                            </>
+                          )}
+                        </button>
+                        {copyHashError && (
+                          <span className="text-xs text-[#DC2626]">
+                            {copyHashError}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
                     <div>
                       <label
                         htmlFor="current-admin-password"

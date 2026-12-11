@@ -1,0 +1,24 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "kluiswand-groenwijck",
+  "main": "./cloudflare/worker.ts",
+  "compatibility_date": "2026-01-01",
+  "build": {
+    "command": "npm run build"
+  },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": [
+      "/api/*",
+      "/assets/aistudio/*",
+      "/.data/*"
+    ]
+  }
+  // Optioneel: koppel een Cloudflare KV-namespace als je kluiswijzigingen
+  // ook op Cloudflare wilt bewaren zonder database:
+  // "kv_namespaces": [
+  //   { "binding": "VAULTS_KV", "id": "<JOUW_KV_NAMESPACE_ID>" }
+  // ]
+}
